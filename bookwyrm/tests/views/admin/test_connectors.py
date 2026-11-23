@@ -297,3 +297,66 @@ class ConnectorViews(TestCase):
         self.assertEqual(self.client.post(url, data).status_code, 403)
         self.connector.refresh_from_db()
         self.assertTrue(self.connector.active)
+
+    def test_single_connector_mutation_routes_require_permission_and_post(self):
+        """Every existing mutation route has the same admin authorization."""
+        urls = self.connector_mutation_urls()
+        for url in urls:
+            with self.subTest(url=url, session="anonymous"):
+                response = self.client.post(url)
+                self.assertRedirects(
+                    response, f"/login/?next={url}", fetch_redirect_response=False
+                )
+
+        self.local_user.groups.clear()
+        self.client.force_login(self.local_user)
+        for url in urls:
+            with self.subTest(url=url, session="unauthorized"):
+                self.assertEqual(self.client.post(url).status_code, 403)
+
+        self.local_user.groups.add(Group.objects.get(name="admin"))
+        self.client.force_login(self.local_user)
+        for url in urls:
+            with self.subTest(url=url, session="admin"):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 405)
+                self.assertEqual(response.headers["Allow"], "POST")
+
+        self.connector.refresh_from_db()
+        self.assertTrue(self.connector.active)
+        self.assertEqual(self.connector.priority, 2)
+
+    def test_single_connector_mutation_routes_enforce_csrf(self):
+        """Reject missing CSRF tokens and retain the authorized POST flow."""
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.local_user)
+        for url in self.connector_mutation_urls():
+            with self.subTest(url=url):
+                self.assertEqual(client.post(url, {"priority": 9}).status_code, 403)
+
+        self.connector.refresh_from_db()
+        self.assertTrue(self.connector.active)
+        self.assertEqual(self.connector.priority, 2)
+
+        settings_url = reverse("settings-connectors")
+        self.assertEqual(client.get(settings_url).status_code, 200)
+        response = client.post(
+            reverse("settings-deactivate-connector", args=[self.connector.pk]),
+            {"csrfmiddlewaretoken": client.cookies["csrftoken"].value},
+        )
+        self.assertRedirects(response, "/settings/connectors/")
+        self.connector.refresh_from_db()
+        self.assertFalse(self.connector.active)
+        self.assertEqual(self.connector.deactivation_reason, "manual")
+
+    def connector_mutation_urls(self):
+        """Build the existing individual and create action URLs."""
+        return [
+            reverse(name, args=[self.connector.pk])
+            for name in (
+                "settings-activate-connector",
+                "settings-deactivate-connector",
+                "settings-connector-priority",
+                "settings-update-connector",
+            )
+        ] + [reverse("settings-create-connector")]

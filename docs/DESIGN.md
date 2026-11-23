@@ -95,6 +95,12 @@ No migration, dependency, configuration, or API change is required. Existing con
 
 **Consequences.** The model remains the source of activation semantics, authorization is shared across the settings view's request methods, and the schema stays stable. Batch cost grows with the selection size. Establish an input cap and measure representative batches before releasing. Revisit the decision when measured performance or a future automation feature changes the requirements.
 
+### Phase 2 security decisions
+
+The bulk action uses POST on the existing settings URL as planned. GET still renders the list and cannot apply submitted actions. The form accepts up to 500 submitted IDs before deduplication, leaving room below Django's default request-field limit for the action and CSRF fields. Its integer range follows the existing Connector primary key type.
+
+The separate legacy hardening change covers all five administration mutation routes on this page: activate, deactivate, set priority, update, and create. Each route uses the same login and instance-settings permission as the list, accepts only POST, and continues through the existing global CSRF middleware. The URL patterns and existing authorized form payloads stay compatible.
+
 ## References
 
 - [BookWyrm Issue #4061](https://github.com/bookwyrm-social/bookwyrm/issues/4061)

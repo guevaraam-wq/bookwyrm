@@ -12,6 +12,7 @@ from django.utils.decorators import method_decorator
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy, ngettext
 from django.views import View
+from django.views.decorators.http import require_POST
 
 from bookwyrm.connectors import create_finna_connector, create_libris_connector
 from bookwyrm.connectors.settings import CONNECTORS
@@ -171,6 +172,9 @@ class ConnectorSettings(View):
         )
 
 
+@login_required
+@permission_required("bookwyrm.edit_instance_settings", raise_exception=True)
+@require_POST
 def deactivate_connector(request, connector_id):
     """we don't want to use this connector"""
 
@@ -179,6 +183,9 @@ def deactivate_connector(request, connector_id):
     return redirect("/settings/connectors/")
 
 
+@login_required
+@permission_required("bookwyrm.edit_instance_settings", raise_exception=True)
+@require_POST
 def activate_connector(request, connector_id: int):
     """oops changed our mind"""
 
@@ -187,6 +194,9 @@ def activate_connector(request, connector_id: int):
     return redirect("/settings/connectors/")
 
 
+@login_required
+@permission_required("bookwyrm.edit_instance_settings", raise_exception=True)
+@require_POST
 def set_connector_priority(request, connector_id: int):
     """what order should connectors appear in?"""
 
@@ -196,6 +206,9 @@ def set_connector_priority(request, connector_id: int):
     return redirect("/settings/connectors/")
 
 
+@login_required
+@permission_required("bookwyrm.edit_instance_settings", raise_exception=True)
+@require_POST
 def update_connector(request, connector_id: int):
     """update connector info such as API endpoints"""
 
@@ -205,6 +218,9 @@ def update_connector(request, connector_id: int):
     return redirect("/settings/connectors/")
 
 
+@login_required
+@permission_required("bookwyrm.edit_instance_settings", raise_exception=True)
+@require_POST
 def create_connector(request):
     """create a new optional connector"""
 
