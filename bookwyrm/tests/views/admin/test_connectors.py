@@ -11,6 +11,7 @@ from django.test.client import RequestFactory
 from django.urls import reverse
 
 from bookwyrm import models, views
+from bookwyrm.connectors import connector_manager
 from bookwyrm.management.commands import initdb
 from bookwyrm.tests.validate_html import validate_html
 
@@ -214,6 +215,8 @@ class ConnectorViews(TestCase):
         cases = (
             ("deactivate", []),
             ("toggle", [self.connector.pk]),
+            (["activate", "deactivate"], [self.connector.pk]),
+            (["deactivate", "deactivate"], [self.connector.pk]),
             ("deactivate", [self.connector.pk, "bad"]),
             ("deactivate", [self.connector.pk, 0]),
             ("deactivate", [self.connector.pk, 2**64]),
@@ -267,6 +270,8 @@ class ConnectorViews(TestCase):
         self.assertContains(page, 'form="bulk-connector-form"', count=2)
         self.assertContains(page, 'value="activate"')
         self.assertContains(page, 'value="deactivate"')
+        self.assertContains(page, "Select external.example")
+        self.assertContains(page, '<span class="tag">Active</span>', html=True, count=2)
         self.connector.refresh_from_db()
         self.assertTrue(self.connector.active)
 
@@ -278,10 +283,58 @@ class ConnectorViews(TestCase):
         response = self.client.post(url, data, follow=True)
         self.assertRedirects(response, url)
         self.assertContains(response, "Processed 2 connectors.")
+        self.assertContains(
+            response, '<span class="tag">Inactive</span>', html=True, count=2
+        )
+        self.assertEqual(list(connector_manager.get_connectors()), [])
         for connector in (self.connector, external):
             connector.refresh_from_db()
             self.assertFalse(connector.active)
             self.assertEqual(connector.deactivation_reason, "manual")
+
+        data["action"] = "activate"
+        response = self.client.post(url, data, follow=True)
+        self.assertRedirects(response, url)
+        self.assertContains(
+            response, '<span class="tag">Active</span>', html=True, count=2
+        )
+        self.assertCountEqual(
+            (connector.identifier for connector in connector_manager.get_connectors()),
+            (self.connector.identifier, external.identifier),
+        )
+        for connector in (self.connector, external):
+            connector.refresh_from_db()
+            self.assertTrue(connector.active)
+            self.assertIsNone(connector.deactivation_reason)
+
+    def test_bulk_stale_selection_keeps_remaining_checkboxes_checked(self):
+        """A disappeared connector leaves the remaining choices ready to retry."""
+        external = self.make_connector("external.example")
+        self.client.force_login(self.local_user)
+        url = reverse("settings-connectors")
+        data = {
+            "action": "deactivate",
+            "connector_ids": [external.pk, external.pk + 1000],
+        }
+        update_connectors = models.Connector.objects.filter(pk=external.pk)
+        with patch.object(
+            models.Connector.objects, "none", return_value=update_connectors
+        ):
+            response = self.client.post(url, data)
+        self.assertContains(response, "should be updated", status_code=400)
+        self.assertContains(
+            response, "The connector selection is no longer valid.", status_code=400
+        )
+        for connector, checked in ((self.connector, ""), (external, " checked")):
+            self.assertContains(
+                response,
+                f'<input type="checkbox" form="bulk-connector-form" '
+                f'name="connector_ids" value="{connector.pk}"{checked}>',
+                html=True,
+                status_code=400,
+            )
+            connector.refresh_from_db()
+            self.assertTrue(connector.active)
 
     def test_bulk_post_requires_instance_settings_permission(self):
         """Anonymous and unauthorized sessions cannot mutate connectors."""

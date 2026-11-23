@@ -42,6 +42,12 @@ class BulkConnectorForm(forms.Form):
         error_messages={"required": gettext_lazy("Select at least one connector.")},
     )
 
+    def clean_action(self) -> str:
+        """Accept exactly one submitted action."""
+        if len(self.data.getlist("action")) != 1:
+            raise forms.ValidationError(_("Choose exactly one activation action."))
+        return self.cleaned_data["action"]
+
     def clean_connector_ids(self) -> set[int]:
         """Reject oversized batches and malformed IDs before querying connectors."""
         ids = self.cleaned_data["connector_ids"]
@@ -82,7 +88,11 @@ class ConnectorSettings(View):
         form = BulkConnectorForm(request.POST)
         if not form.is_valid():
             error = next(iter(form.errors.values()))[0]
-            return self.render_settings(request, bulk_error=error)
+            return self.render_settings(
+                request,
+                bulk_error=error,
+                selected_connector_ids=form.cleaned_data.get("connector_ids"),
+            )
 
         ids = form.cleaned_data["connector_ids"]
         action = form.cleaned_data["action"]
@@ -107,7 +117,9 @@ class ConnectorSettings(View):
 
         if len(connectors) != len(ids):
             return self.render_settings(
-                request, bulk_error=_("The connector selection is no longer valid.")
+                request,
+                bulk_error=_("The connector selection is no longer valid."),
+                selected_connector_ids=ids,
             )
 
         messages.success(
@@ -122,7 +134,7 @@ class ConnectorSettings(View):
         )
         return redirect("settings-connectors")
 
-    def render_settings(self, request, bulk_error=None):
+    def render_settings(self, request, bulk_error=None, selected_connector_ids=None):
         """Render the connector list with optional batch validation feedback."""
         # connectors where the previous defaults need to be updated
         # for example when an API endpoint changes and we want admins
@@ -163,6 +175,7 @@ class ConnectorSettings(View):
             "other_connectors": other_connectors,
             "available_connectors": available_connectors,
             "bulk_error": bulk_error,
+            "selected_connector_ids": selected_connector_ids or set(),
         }
         return TemplateResponse(
             request,

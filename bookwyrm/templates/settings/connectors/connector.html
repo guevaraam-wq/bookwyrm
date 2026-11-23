@@ -4,8 +4,11 @@
 <li class="block">
     <div class="card">
         <label class="checkbox m-2">
-            <input type="checkbox" form="bulk-connector-form" name="connector_ids" value="{{ connector.pk }}">
+            <input type="checkbox" form="bulk-connector-form" name="connector_ids" value="{{ connector.pk }}"{% if connector.pk in selected_connector_ids %} checked{% endif %}>
             {% blocktrans with identifier=connector.identifier %}Select {{ identifier }}{% endblocktrans %}
+            <span class="tag">
+                {% if connector.active %}{% trans "Active" %}{% else %}{% trans "Inactive" %}{% endif %}
+            </span>
         </label>
         <div class="card-header {% if connector.active %}has-background-success-light{%else%}has-background-danger-light{%endif%}">
             <p class="m-2">
