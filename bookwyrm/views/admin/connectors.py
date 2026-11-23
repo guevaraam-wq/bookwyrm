@@ -1,14 +1,66 @@
 """manage book data sources"""
 
+import logging
+
+from django import forms
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.utils.decorators import method_decorator
+from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy, ngettext
 from django.views import View
 
 from bookwyrm.connectors import create_finna_connector, create_libris_connector
 from bookwyrm.connectors.settings import CONNECTORS
 from bookwyrm.models import Connector
+
+
+LOGGER = logging.getLogger(__name__)
+MAX_BULK_CONNECTORS = 500
+MAX_CONNECTOR_ID = 2**31 - 1  # Connector uses a PostgreSQL AutoField.
+
+
+class BulkConnectorForm(forms.Form):
+    """Validate the action and repeated connector IDs submitted by the settings page."""
+
+    action = forms.ChoiceField(
+        choices=(
+            ("activate", gettext_lazy("Activate")),
+            ("deactivate", gettext_lazy("Deactivate")),
+        ),
+        error_messages={
+            "invalid_choice": gettext_lazy("Choose an activation action."),
+            "required": gettext_lazy("Choose an activation action."),
+        },
+    )
+    connector_ids = forms.Field(
+        widget=forms.MultipleHiddenInput,
+        error_messages={"required": gettext_lazy("Select at least one connector.")},
+    )
+
+    def clean_connector_ids(self) -> set[int]:
+        """Reject oversized batches and malformed IDs before querying connectors."""
+        ids = self.cleaned_data["connector_ids"]
+        if len(ids) > MAX_BULK_CONNECTORS:
+            raise forms.ValidationError(
+                _("Select at most %(limit)d connectors."),
+                params={"limit": MAX_BULK_CONNECTORS},
+            )
+
+        selection = set()
+        for value in ids:
+            if (
+                not 1 <= len(value) <= 10
+                or not value.isascii()
+                or not value.isdecimal()
+                or not 1 <= int(value) <= MAX_CONNECTOR_ID
+            ):
+                raise forms.ValidationError(_("Invalid connector selection."))
+            selection.add(int(value))
+        return selection
 
 
 @method_decorator(login_required, name="dispatch")
@@ -22,6 +74,55 @@ class ConnectorSettings(View):
     def get(self, request):
         """list of connectors"""
 
+        return self.render_settings(request)
+
+    def post(self, request):
+        """Apply one activation action to the full validated selection."""
+        form = BulkConnectorForm(request.POST)
+        if not form.is_valid():
+            error = next(iter(form.errors.values()))[0]
+            return self.render_settings(request, bulk_error=error)
+
+        ids = form.cleaned_data["connector_ids"]
+        action = form.cleaned_data["action"]
+        with transaction.atomic():
+            connectors = list(
+                Connector.objects.filter(pk__in=ids).order_by("pk").select_for_update()
+            )
+            if len(connectors) == len(ids):
+                for connector in connectors:
+                    if action == "activate":
+                        connector.activate()
+                    else:
+                        connector.deactivate(reason="manual")
+                transaction.on_commit(
+                    lambda: LOGGER.info(
+                        "Bulk connector action: actor_id=%s action=%s count=%s",
+                        request.user.pk,
+                        action,
+                        len(ids),
+                    )
+                )
+
+        if len(connectors) != len(ids):
+            return self.render_settings(
+                request, bulk_error=_("The connector selection is no longer valid.")
+            )
+
+        messages.success(
+            request,
+            ngettext(
+                "Processed %(count)d connector.",
+                "Processed %(count)d connectors.",
+                len(ids),
+            )
+            % {"count": len(ids)},
+            extra_tags="connector-bulk",
+        )
+        return redirect("settings-connectors")
+
+    def render_settings(self, request, bulk_error=None):
+        """Render the connector list with optional batch validation feedback."""
         # connectors where the previous defaults need to be updated
         # for example when an API endpoint changes and we want admins
         # to update their connector settings
@@ -60,8 +161,14 @@ class ConnectorSettings(View):
             "bookwyrm_connectors": bookwrym_connectors,
             "other_connectors": other_connectors,
             "available_connectors": available_connectors,
+            "bulk_error": bulk_error,
         }
-        return TemplateResponse(request, "settings/connectors/connectors.html", data)
+        return TemplateResponse(
+            request,
+            "settings/connectors/connectors.html",
+            data,
+            status=400 if bulk_error else 200,
+        )
 
 
 def deactivate_connector(request, connector_id):

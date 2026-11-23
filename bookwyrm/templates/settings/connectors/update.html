@@ -2,6 +2,10 @@
 
 <li class="block">
     <div class="card">
+        <label class="checkbox m-2">
+            <input type="checkbox" form="bulk-connector-form" name="connector_ids" value="{{ connector.pk }}">
+            {% blocktrans with identifier=connector.identifier %}Select {{ identifier }}{% endblocktrans %}
+        </label>
         <div class="card-header has-background-warning p-3">
             <span class="icon icon-warning is-size-4 p-3 is-pulled-right" aria-hidden="true"></span>
             {% if connector.name %}<strong>{{connector.name}}</strong> - {% endif %}{{connector.identifier}}

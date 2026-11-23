@@ -12,6 +12,22 @@
     <p class="mb-2">
         {% trans "Connector settings only determine whether a connector will be used to deliver search results. To manage more interactions with other federated servers, including domain blocks, see" %} <a href="{% url 'settings-federation' %}"> {% trans "Federated Instances" %}</a>.
     </p>
+    {% if bulk_error %}
+    <p class="notification is-danger" role="alert">{{ bulk_error }}</p>
+    {% endif %}
+    {% for message in messages %}
+        {% if "connector-bulk" in message.tags %}
+        <p class="notification is-success" role="status">{{ message }}</p>
+        {% endif %}
+    {% endfor %}
+    <form id="bulk-connector-form" method="post" action="{% url 'settings-connectors' %}">
+        {% csrf_token %}
+        <p class="mb-2">{% trans "Select connectors below, then choose a bulk action." %}</p>
+        <div class="buttons">
+            <button class="button is-success" type="submit" name="action" value="activate">{% trans "Activate selected" %}</button>
+            <button class="button is-danger" type="submit" name="action" value="deactivate">{% trans "Deactivate selected" %}</button>
+        </div>
+    </form>
     <h4 class="title is-4 my-6">External Connectors</h4>
     <ul class="ordered-list">
     {% for connector in update_connectors %}

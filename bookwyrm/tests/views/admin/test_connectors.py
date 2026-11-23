@@ -4,9 +4,11 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth.models import Group
+from django.contrib.messages.storage.cookie import CookieStorage
 from django.template.response import TemplateResponse
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.test.client import RequestFactory
+from django.urls import reverse
 
 from bookwyrm import models, views
 from bookwyrm.management.commands import initdb
@@ -148,3 +150,150 @@ class ConnectorViews(TestCase):
         self.assertTrue(
             models.Connector.objects.filter(connector_file="libris").exists()
         )
+
+    def make_connector(self, identifier, **fields):
+        """Create an external connector alongside the BookWyrm fixture."""
+        return models.Connector.objects.create(
+            identifier=identifier,
+            connector_file="openlibrary",
+            base_url=f"https://{identifier}",
+            books_url=f"https://{identifier}/books",
+            covers_url=f"https://{identifier}/covers",
+            **fields,
+        )
+
+    def bulk_request(self, action, ids):
+        """Call the settings view directly for focused batch tests."""
+        request = self.factory.post(
+            reverse("settings-connectors"), {"action": action, "connector_ids": ids}
+        )
+        request.user = self.local_user
+        request._messages = CookieStorage(request)
+        return views.ConnectorSettings.as_view()(request)
+
+    def test_bulk_activate(self):
+        """Activate both kinds of connector and clear prior reasons."""
+        external = self.make_connector("external.example", priority=7, api_key="key")
+        for connector in (self.connector, external):
+            connector.deactivate(reason="manual")
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.bulk_request(
+                "activate", [self.connector.pk, external.pk, external.pk]
+            )
+
+        self.assertEqual(response.status_code, 302)
+        for connector in (self.connector, external):
+            connector.refresh_from_db()
+            self.assertTrue(connector.active)
+            self.assertIsNone(connector.deactivation_reason)
+        self.assertEqual(external.priority, 7)
+        self.assertEqual(external.api_key, "key")
+
+    def test_bulk_deactivate(self):
+        """Set the manual reason on the entire selection only."""
+        external = self.make_connector("external.example", priority=7)
+        external.deactivate(reason="domain_block")
+        untouched = self.make_connector("untouched.example")
+        untouched.deactivate(reason="domain_block")
+
+        response = self.bulk_request("deactivate", [self.connector.pk, external.pk])
+
+        self.assertEqual(response.status_code, 302)
+        for connector in (self.connector, external):
+            connector.refresh_from_db()
+            self.assertFalse(connector.active)
+            self.assertEqual(connector.deactivation_reason, "manual")
+        untouched.refresh_from_db()
+        self.assertFalse(untouched.active)
+        self.assertEqual(untouched.deactivation_reason, "domain_block")
+        self.assertEqual(external.priority, 7)
+
+    def test_bulk_invalid_input(self):
+        """Reject invalid batches, including a valid ID mixed with bad input."""
+        cases = (
+            ("deactivate", []),
+            ("toggle", [self.connector.pk]),
+            ("deactivate", [self.connector.pk, "bad"]),
+            ("deactivate", [self.connector.pk, 0]),
+            ("deactivate", [self.connector.pk, 2**64]),
+            ("deactivate", [self.connector.pk, self.connector.pk + 1000]),
+            ("deactivate", [self.connector.pk] * 501),
+        )
+        for action, ids in cases:
+            with self.subTest(action=action, size=len(ids)):
+                result = self.bulk_request(action, ids)
+                self.assertEqual(result.status_code, 400)
+                self.assertTrue(result.context_data["bulk_error"])
+                self.connector.refresh_from_db()
+                self.assertTrue(self.connector.active)
+
+    def test_bulk_rolls_back_on_failure(self):
+        """A later failure undoes an earlier saved connector update."""
+        external = self.make_connector("external.example")
+        deactivate = models.Connector.deactivate
+
+        def fail_on_second(connector, reason=None):
+            if connector.pk == external.pk:
+                raise RuntimeError("simulated write failure")
+            deactivate(connector, reason=reason)
+
+        with patch.object(models.Connector, "deactivate", autospec=True) as mutation:
+            mutation.side_effect = fail_on_second
+            with self.assertRaisesMessage(RuntimeError, "simulated write failure"):
+                self.bulk_request("deactivate", [external.pk, self.connector.pk])
+            self.assertEqual(mutation.call_count, 2)
+
+        for connector in (self.connector, external):
+            connector.refresh_from_db()
+            self.assertTrue(connector.active)
+            self.assertIsNone(connector.deactivation_reason)
+
+    def test_bulk_form_and_csrf(self):
+        """Render the form through the real URL and submit with its CSRF token."""
+        external = self.make_connector("external.example")
+        self.client = Client(enforce_csrf_checks=True)
+        self.client.force_login(self.local_user)
+        url = reverse("settings-connectors")
+        data = {
+            "action": "deactivate",
+            "connector_ids": [self.connector.pk, external.pk],
+        }
+
+        page = self.client.get(url, data)
+        self.assertEqual(page.status_code, 200)
+        validate_html(page)
+        self.assertContains(page, 'id="bulk-connector-form"')
+        self.assertContains(page, 'form="bulk-connector-form"', count=2)
+        self.assertContains(page, 'value="activate"')
+        self.assertContains(page, 'value="deactivate"')
+        self.connector.refresh_from_db()
+        self.assertTrue(self.connector.active)
+
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.connector.refresh_from_db()
+        self.assertTrue(self.connector.active)
+
+        data["csrfmiddlewaretoken"] = self.client.cookies["csrftoken"].value
+        response = self.client.post(url, data, follow=True)
+        self.assertRedirects(response, url)
+        self.assertContains(response, "Processed 2 connectors.")
+        for connector in (self.connector, external):
+            connector.refresh_from_db()
+            self.assertFalse(connector.active)
+            self.assertEqual(connector.deactivation_reason, "manual")
+
+    def test_bulk_post_requires_instance_settings_permission(self):
+        """Anonymous and unauthorized sessions cannot mutate connectors."""
+        url = reverse("settings-connectors")
+        data = {"action": "deactivate", "connector_ids": [self.connector.pk]}
+        response = self.client.post(url, data)
+        self.assertRedirects(
+            response, f"/login/?next={url}", fetch_redirect_response=False
+        )
+
+        self.local_user.groups.clear()
+        self.client.force_login(self.local_user)
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.connector.refresh_from_db()
+        self.assertTrue(self.connector.active)
