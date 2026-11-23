@@ -36,6 +36,8 @@ Recommend the existing model methods. The expected batch sizes fit an administra
 
 ## Logical architecture and request flow
 
+The [updated logical architecture diagram](logical-architecture.md) builds on the earlier CSCI 360 diagram and marks the bulk connector form, settings controller, transaction, and Connector model within the existing layers.
+
 1. Presentation renders one standalone bulk form on the settings page. Associate checkboxes with that form through the HTML `form` attribute so each row can keep its separate priority, activation, and update forms. Use distinct IDs, labels, translated button text, and accessible feedback. The available-connector partial stays independent.
 2. `ConnectorSettings.post()` handles the existing named settings route under the class's login and permission decorators and Django CSRF middleware. A small Django form local to the admin module validates the action and submitted IDs. Use a choice field for the action and explicitly validate repeated ID values as bounded positive integers. Enforce a raw selection limit before deduplication and any database query. Choose the cap against Django's request-field limit and representative instance sizes before implementation.
 3. Inside an atomic block, fetch the requested eligible saved rows in primary-key order with row locks on PostgreSQL. Compare the resulting IDs with the normalized selection before writing. Dispatch one approved action to the model methods. Concurrent bulk requests acquire locks in the same order. Overlapping writes follow the order in which row locks are acquired, and subsequent writes may supersede the reported state.
