@@ -109,6 +109,18 @@ Self-review added single-action validation, retained valid selections after reco
 
 Chrome exercised the live settings route using isolated external and BookWyrm fixtures. Both actions passed with pointer input and again with keyboard input and JavaScript disabled. Checks confirmed both state transitions, manual deactivation reasons, the unchanged control connector and priority, and checkbox names in the browser accessibility tree. VoiceOver testing remains pending.
 
+## Contribution rules and sign-off review
+
+I checked the repository's `CONTRIBUTING.md`, `README.md`, `.github/pull_request_template.md`, and BookWyrm's published contribution and style guides.
+
+- **Upstream AI policy.** The contribution guide says, "We do not accept AI-generated code or documentation." The course work therefore stays in my fork, without an upstream PR.
+- **Scope and checks.** The style guide asks contributors to "keep the scope of pull requests small and focused on a single topic" and says pull requests "have to pass all the automated checks before they can be merged". I limited the feature to manual connector bulk management and ran the existing test and lint commands.
+- **Python tools.** The style guide states, "BookWyrm uses ruff for both code linting" and identifies mypy for static type checking. The repository PR template also requests passing tests and Ruff/mypy checks. Both tools were run using the project's development tooling.
+- **Accessible forms and localization.** The style guide says to "Use a <button> element" for POST submissions and requires user-facing messages and templates to follow translation guidance. I used native labeled checkboxes, explicit submit buttons, and translated status and feedback strings.
+- **PR description.** The repository PR template asks for the related issue, change type, breaking or configuration changes, documentation impact, and tests. `docs/PR.md` provides a reviewer-facing description without opening an upstream PR.
+- **DCO / CLA.** The inspected `CONTRIBUTING.md`, README, PR template, and published contribution/style-guide pages do not state an explicit Developer Certificate of Origin sign-off or Contributor License Agreement requirement. This is a documentation check, not proof that no other project policy exists; no upstream submission is being made.
+- **Branch and commits.** The work remains on `feature/bulk-connector-management`, not `main`. The repository guidance reviewed does not specify a mandatory commit-message prefix or sign-off line; commits use short imperative descriptions and separate design, implementation, security, review, and documentation changes.
+
 ## References
 
 - [BookWyrm Issue #4061](https://github.com/bookwyrm-social/bookwyrm/issues/4061)
