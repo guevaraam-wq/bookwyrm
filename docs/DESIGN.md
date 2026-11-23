@@ -17,7 +17,7 @@ This project excludes automated diagnosis and recovery, counters, schedules, not
 - A successful submission redirects to the connector page and shows the resulting states. Anonymous requests follow the existing login flow. Authenticated users without the permission receive a forbidden response.
 - Single-connector forms continue using their existing URLs and POST fields. Priority, endpoints, credentials, recent health history, and references to books and authors are preserved.
 
-## Current behavior
+## Baseline behavior
 
 `ConnectorSettings.get()` uses dispatch decorators for authentication and `bookwyrm.edit_instance_settings`. The default permission groups are admin and owner in `bookwyrm/management/commands/initdb.py`. The page divides saved connectors into external and BookWyrm sources, with a placeholder queryset for saved connectors whose defaults need updates. Available connector types such as Finna and Libris are displayed separately until created.
 
@@ -100,6 +100,12 @@ No migration, dependency, configuration, or API change is required. Existing con
 The bulk action uses POST on the existing settings URL as planned. GET still renders the list and cannot apply submitted actions. The form accepts up to 500 submitted IDs before deduplication, leaving room below Django's default request-field limit for the action and CSRF fields. Its integer range follows the existing Connector primary key type.
 
 The separate legacy hardening change covers all five administration mutation routes on this page: activate, deactivate, set priority, update, and create. Each route uses the same login and instance-settings permission as the list, accepts only POST, and continues through the existing global CSRF middleware. The URL patterns and existing authorized form payloads stay compatible.
+
+### Final verification
+
+Self-review added single-action validation, retained valid selections after recoverable errors, and exposed translated status text. The existing URL, transaction boundary, and Connector model methods stayed in place.
+
+Chrome exercised the live settings route using isolated external and BookWyrm fixtures. Both actions passed with pointer input and again with keyboard input and JavaScript disabled. Checks confirmed both state transitions, manual deactivation reasons, the unchanged control connector and priority, and checkbox names in the browser accessibility tree. VoiceOver testing remains pending.
 
 ## References
 

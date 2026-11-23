@@ -71,7 +71,7 @@ Course documentation lives in the [design](DESIGN.md) and [wiki draft](FINAL_PRO
 4. Submit with no boxes checked and confirm the page shows an error and the states are preserved. If the fixture includes an update-section connector, verify its checkbox and individual controls as well.
 5. Verify the individual forms still work for the administrator. Sign in as a regular user and confirm the connector settings page is restricted.
 
-Manual browser and assistive-technology checks remain pending.
+Playwright with Chrome 157.0.8103.79 exercised the live page on the isolated Compose development stack. The pointer workflow passed with JavaScript enabled. The keyboard workflow passed with JavaScript disabled using Tab, Shift+Tab, Space, and Enter. Both runs checked deactivation, reactivation, manual reasons, and an unchanged control connector and priority. Checkbox names and state text were verified in the browser accessibility tree. Manual browser and VoiceOver checks remain pending.
 
 ### Tests
 
@@ -92,4 +92,4 @@ Manual browser and assistive-technology checks remain pending.
 | `stylelint bookwyrm/static/css --config dev-tools/.stylelintrc.js --ignore-path dev-tools/.stylelintignore` | Passed. |
 | `git diff --check upstream/main...HEAD` | Passed. |
 
-Formatting, lint, and mypy commands run inside the repository's Compose `dev-tools` service. Pytest uses the local BookWyrm web image with Django 5.2.16. The current checkout pins Django 5.2.17.
+Formatting, lint, and mypy commands run inside the repository's Compose `dev-tools` service. Pytest uses the local BookWyrm web image with Django 5.2.16. The live browser checks used the same Django version. The checkout pins Django 5.2.17. Inside the development container, `python -m pip --isolated install --dry-run --no-deps --index-url https://pypi.org/simple Django==5.2.17` resolved the pinned wheel. The existing image and dependencies were left in place, and runtime checks were performed on 5.2.16.

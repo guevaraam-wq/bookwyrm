@@ -19,7 +19,7 @@ The course materials available in this checkout do not include a separate gradin
 | Design acceptance criterion | Verification |
 | --- | --- |
 | An authorized user can select saved external, BookWyrm, and update-section connectors. Uncreated providers have no checkbox. | The client test renders both ordinary groups and checks that the only bulk inputs belong to their saved fixtures. A separate test renders the update section with a saved connector and verifies its bulk checkbox. |
-| Each checkbox has a visible label and two explicit actions are available without JavaScript. UI text is translatable. | The templates use native labeled controls and translated text. Rendered HTML and visible labels are checked automatically. Keyboard, screen-reader, and no-JavaScript interaction remain manual. |
+| Each checkbox has a visible label and two explicit actions are available without JavaScript. UI text is translatable. | The templates use native labeled controls and translated text. Rendered HTML and visible labels are checked automatically. Live Chrome automation verified keyboard interaction with JavaScript disabled and checked accessible checkbox names. Screen-reader interaction remains manual. |
 | One valid CSRF-protected POST applies only to the selection and sets the correct state and reason. Rollback is atomic. | Tests exercise both actions, mixed initial states, correct reasons, an unselected row, CSRF enforcement, and rollback after a later write fails. |
 | Empty, malformed, oversized, stale, or ambiguous selections cannot mutate data. Duplicate IDs are processed once. | Focused tests cover invalid input and duplicates. The stale-selection client test confirms a 400 response, visible feedback, retained valid checkmarks, and unchanged records. Saved connector rows are eligible. Uncreated providers have no row IDs. |
 | Success redirects and shows new states. Unauthorized users cannot mutate. | The client follows both successful redirects, checks text status and search eligibility, and verifies the anonymous login redirect, forbidden response for a signed-in regular user, and read-only GET. |
@@ -57,7 +57,11 @@ I used a design-first workflow, followed the repository's PR template, kept chan
 | `stylelint bookwyrm/static/css --config dev-tools/.stylelintrc.js --ignore-path dev-tools/.stylelintignore` | Passed. |
 | `git diff --check upstream/main...HEAD` | Passed. |
 
-The lint, formatter, and type commands ran in the Compose `dev-tools` service. Pytest ran in the local web image with Django 5.2.16. The checkout pins Django 5.2.17.
+The lint, formatter, and type commands ran in the Compose `dev-tools` service. Pytest ran in the local web image with Django 5.2.16. The checkout pins Django 5.2.17. A pip dry run in the development container resolved the pinned release from PyPI, with no install or dependency change. Runtime verification used 5.2.16.
+
+## Live browser verification
+
+I ran Playwright with Chrome 157.0.8103.79 against Settings → Connectors in an isolated development instance. Bulk deactivation and reactivation passed with pointer input and again with JavaScript disabled using Tab, Shift+Tab, Space, and Enter. Both runs confirmed state text, manual deactivation reasons, the untouched control connector and priority, and checkbox names in the accessibility tree. VoiceOver was not exercised because the automation process lacked macOS Accessibility permission.
 
 ## Manual testing instructions
 
@@ -80,4 +84,5 @@ I would define the form's error-recovery behavior and explicit status text in th
 | `ad6140fa5` | Add bulk connector activation controls and tests |
 | `03832dc99` | Protect existing connector management actions |
 | `0fa40c11c` | Refine bulk connector validation and feedback |
-| Documentation commit | Add the course PR and wiki drafts |
+| `51747c69d` | Add final project PR and wiki drafts |
+| Submission verification commit | Record live browser and Django pin checks |
