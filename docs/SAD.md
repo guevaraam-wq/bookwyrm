@@ -90,7 +90,43 @@ The historical [FURPS+ analysis](https://github.com/guevaraam-wq/bookwyrm/wiki/R
 
 ## 3. Logical View
 
+### Domain model
+
+The revised model builds on `docs/domain-model.md` at `bd6086d25` and the [domain-model analysis](https://github.com/guevaraam-wq/bookwyrm/wiki/SSDs-and-Operation-Contracts) at wiki revision `579c09f`. It uses the code names for the concepts shown. A reader is a `User`. `ShelfBook` links a shelf and an edition. `ReadThrough` records reading dates and active status for a user and edition. `Review` belongs to a user and references an edition. An `ImportJob` belongs to a user and contains `ImportItem` records. An item can exist before it resolves to a book. The model includes the direct nullable source relation from `Book` to `Connector`.
+
+A saved `Connector` represents configuration and state for a book-data source. Its `connector_file` identifies the provider implementation. Its `active` flag controls eligibility in the connector search path, while `deactivation_reason` records the reason for its inactive state and `priority` controls selection order. Optional providers displayed before creation have no saved connector row. Sources at `19d04e0eb` are [book.py](../bookwyrm/models/book.py), [shelf.py](../bookwyrm/models/shelf.py), [readthrough.py](../bookwyrm/models/readthrough.py), [status.py](../bookwyrm/models/status.py), [import_job.py](../bookwyrm/models/import_job.py), [notification.py](../bookwyrm/models/notification.py), and [connector.py](../bookwyrm/models/connector.py).
+
+![Reconciled domain model](sad-diagrams/domain-model.svg)
+
+### Design classes and collaboration
+
+`BulkConnectorForm` is a Django form defined alongside `ConnectorSettings` in [the admin view module](../bookwyrm/views/admin/connectors.py). Its field cleaners validate the action and IDs. The settings view coordinates the operation through Django's `transaction` module and the saved `Connector` model. At search time, the [connector_manager module](../bookwyrm/connectors/connector_manager.py) reads eligible configurations and loads provider implementations. For example, the [Open Library provider](../bookwyrm/connectors/openlibrary.py) defines its own class named `Connector`, which extends `AbstractConnector`. The diagram qualifies that provider name to distinguish it from the saved model.
+
+![Bulk connector design classes and module dependencies](sad-diagrams/bulk-design-classes.svg)
+
+The [earlier interaction diagrams](https://github.com/guevaraam-wq/bookwyrm/wiki/Logical-Architecture) for finishing a book and importing reading history remain historical examples (wiki `b2e4227`, repository `7e4152d2e`). The feature interactions below trace the submitted implementation. `ConnectorSettings.post()` validates the form, evaluates a row-locking query ordered by primary key inside `transaction.atomic()`, and checks that the returned row count matches the distinct IDs. Each activation or deactivation uses the model method. The success message is prepared after the atomic block. The log callback runs after commit.
+
+![Internal bulk connector interaction](sad-diagrams/bulk-interaction.svg)
+
+A later call to `connector_manager.search()` uses `get_connectors()` to read active configurations in priority order. That function excludes BookWyrm sources when federation is disabled. Search loads provider classes, checks candidate search URLs, and invokes provider requests through `async_connector_search()`. The bulk request itself stops after saving state and redirecting. This activation rule is scoped to the connector search path shown below. See [connector_manager.py](../bookwyrm/connectors/connector_manager.py) and [abstract_connector.py](../bookwyrm/connectors/abstract_connector.py) at `19d04e0eb).
+
+![Later connector search reads the committed activation state](sad-diagrams/search-interaction.svg)
+
 ## 4. Architectural View
+
+The logical architecture retains the layers from the feature diagram at `e8ef36216` and adds explicit form validation and later connector search. The linked source remains [docs/logical-architecture.md](logical-architecture.md). The model writes and later provider lookups are separate interactions.
+
+![Logical architecture with the bulk connector path highlighted](sad-diagrams/logical-architecture.svg)
+
+| Responsibility | Components and interaction |
+|---|---|
+| Presentation | `bookwyrm/templates/settings/connectors/connectors.html` renders the bulk form and feedback. The `connector.html` and `update.html` row templates attach checkboxes to the shared form through HTML form ownership. Each row keeps its individual forms. |
+| Application | `bookwyrm/urls.py` routes the request to `ConnectorSettings`. Django middleware and view decorators enforce access checks, and `BulkConnectorForm` validates the request. The view coordinates the batch and renders feedback or redirects. |
+| Domain | `bookwyrm/models/connector.py` owns activation state and deactivation reason. `activate()` and `deactivate()` implement the two state changes for both individual and bulk actions. |
+| Persistence | Django's ORM applies the ordered row locks and writes within one PostgreSQL transaction. A later connector search reads the committed flags through the ORM. |
+| Infrastructure | The reference Compose setup serves Django through Gunicorn behind nginx and Anubis on the main application routes. It provides PostgreSQL, Redis for activity and the task broker, and Celery workers and scheduling. The bulk mutation runs in the web service. Later connector searches can reach remote providers. |
+
+The deployment description follows [docker-compose.yml](../docker-compose.yml), [nginx/locations](../nginx/locations), and [gunicorn.conf.py](../gunicorn.conf.py) at `19d04e0eb). Compose defines a reference topology. This document uses it to explain dependencies and request paths.
 
 ## 5. GRASP Analysis
 

@@ -1,0 +1,44 @@
+@startuml
+hide methods
+hide empty members
+skinparam classAttributeIconSize 0
+class User
+class Shelf
+class ShelfBook
+class Book
+class Work
+class Edition
+class Author
+class Review
+class ReadThrough {
+  start_date
+  finish_date
+  is_active
+}
+class ImportJob
+class ImportItem
+class Notification
+class Connector {
+  identifier
+  connector_file
+  active
+  deactivation_reason
+  priority
+}
+User "1" -- "0..*" Shelf : owns
+Shelf "1" -- "0..*" ShelfBook
+Edition "1" -- "0..*" ShelfBook
+Book <|-- Work
+Book <|-- Edition
+Work "0..1" -- "0..*" Edition : parent work
+Book "0..*" -- "0..*" Author
+User "1" -- "0..*" Review : writes
+Edition "1" -- "0..*" Review
+User "1" -- "0..*" ReadThrough
+Edition "1" -- "0..*" ReadThrough
+User "1" -- "0..*" ImportJob
+ImportJob "1" -- "0..*" ImportItem
+Book "0..1" -- "0..*" ImportItem : resolved book
+User "1" -- "0..*" Notification : receives
+Connector "0..1" -- "0..*" Book : source
+@enduml

@@ -1,0 +1,42 @@
+@startuml
+hide empty members
+skinparam classAttributeIconSize 0
+class "django.views.View" as View
+class "django.forms.Form" as Form
+class ConnectorSettings {
+  get(request)
+  post(request)
+  render_settings(request, bulk_error, selected_connector_ids)
+}
+class BulkConnectorForm {
+  action
+  connector_ids
+  clean_action()
+  clean_connector_ids()
+}
+class "models.Connector" as Connector {
+  active
+  deactivation_reason
+  activate()
+  deactivate(reason)
+}
+class AbstractConnector
+class "openlibrary.Connector" as OpenLibraryConnector
+class connector_manager <<module>> {
+  search(...)
+  get_connectors()
+  load_connector(info)
+}
+class transaction <<module>> {
+  atomic()
+  on_commit(...)
+}
+View <|-- ConnectorSettings
+Form <|-- BulkConnectorForm
+AbstractConnector <|-- OpenLibraryConnector
+ConnectorSettings ..> BulkConnectorForm : validates
+ConnectorSettings ..> Connector : reads and changes state
+ConnectorSettings ..> transaction : scopes writes
+connector_manager ..> Connector : reads eligible rows
+connector_manager ..> AbstractConnector : loads providers
+@enduml

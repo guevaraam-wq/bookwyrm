@@ -1,0 +1,25 @@
+@startuml
+hide footbox
+participant "Caller requesting connector search" as Caller
+participant connector_manager as Manager
+database PostgreSQL as DB
+participant "Loaded provider connector" as Provider
+participant "External catalog or BookWyrm peer" as Remote
+Caller -> Manager : search(nonempty query)
+Manager -> Manager : get_connectors()
+Manager -> DB : read active connectors ordered by priority\nexclude BookWyrm sources if federation is disabled
+DB --> Manager : eligible saved configurations
+loop Eligible configurations
+  Manager -> Manager : load_connector(info)
+  Manager -> Provider : get_search_url(query)
+  Manager -> Manager : raise_not_valid_url(url)
+end
+Manager -> Manager : async_connector_search(query, items, min_confidence)
+loop Each permitted search target
+  Manager -> Provider : get_results(session, url, min_confidence, query)
+  Provider -> Remote : request search data
+  Remote --> Provider : response
+  Provider --> Manager : results or failure
+end
+Manager --> Caller : results according to requested mode
+@enduml

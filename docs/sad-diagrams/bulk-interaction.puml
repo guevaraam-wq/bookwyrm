@@ -1,0 +1,38 @@
+@startuml
+hide footbox
+actor "Instance Administrator" as Admin
+participant "ConnectorSettings" as View
+participant BulkConnectorForm as Form
+participant "django.db.transaction" as Tx
+participant "Connector model" as Model
+database PostgreSQL as DB
+Admin -> View : POST after middleware and access checks
+View -> Form : BulkConnectorForm(request.POST)
+View -> Form : is_valid()
+alt Invalid form
+  View -> View : render_settings(..., bulk_error, ...)
+  View --> Admin : HTTP 400
+else Valid form
+  View -> Tx : enter atomic()
+  View -> DB : evaluate selected-row queryset in primary-key order with locks
+  DB --> View : locked rows
+  alt Selection incomplete
+    View -> Tx : exit atomic()
+    View -> View : render_settings(..., bulk_error, selected_connector_ids)
+    View --> Admin : HTTP 400
+  else Complete selection
+    loop Each distinct selected connector
+      View -> Model : activate() or deactivate(reason="manual")
+      Model -> DB : save active and deactivation_reason
+    end
+    note over Tx, DB
+      A write exception exits the atomic block
+      with rollback and propagates to Django.
+    end note
+    View -> Tx : on_commit(log callback)
+    View -> Tx : exit atomic()
+    Tx -> DB : commit
+    View --> Admin : redirect to settings with success message
+  end
+end
+@enduml
