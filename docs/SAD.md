@@ -39,6 +39,55 @@ The earlier coursework branches were developed separately from the bulk feature 
 
 ## 2. Use Case View
 
+The original [fully dressed cases](https://github.com/guevaraam-wq/bookwyrm/wiki/Fully%E2%80%90Dressed-Use-Cases) (wiki `4d5c966`) cover recording a finished book, publishing a review, and importing reading history. The updated diagram preserves those cases and adds a separate administrator workflow. Its source derives from the original `docs/use-case-diagram.puml` at `cc0b0db85`. The wiki preserves the original [system sequence diagrams and operation contracts](https://github.com/guevaraam-wq/bookwyrm/wiki/SSDs-and-Operation-Contracts) at `579c09f).
+
+![Use cases for readers, external data services, followers, and instance administrators](sad-diagrams/use-cases.svg)
+
+### UC-04 — Manage Connector Activation in Bulk
+
+| Field | Description |
+|---|---|
+| Primary actor | Instance administrator with `bookwyrm.edit_instance_settings`. |
+| Trigger | The administrator needs to enable or disable several saved data sources from Settings → Connectors. |
+| Preconditions | The actor is signed in and has the permission. A valid submission includes a CSRF token and identifies at least one saved connector. |
+| Success guarantee | Each distinct selected connector receives the requested state. Unselected rows and fields outside activation state and reason are preserved by the operation. The response redirects to the list with the processed count. |
+| Failure guarantee | A rejected submission leaves the connector states unchanged. A write failure inside the transaction rolls back the whole batch. |
+
+1. The administrator opens Settings → Connectors and sees saved connectors, their states, and bulk controls.
+2. The administrator checks the desired rows and chooses **Activate selected** or **Deactivate selected**.
+3. BookWyrm checks access and CSRF, validates the submitted action and IDs, and checks that every selected row still exists.
+4. BookWyrm applies the requested state to every distinct selected row in one transaction. Activation clears the reason. Deactivation sets the reason to `manual`. Rows already in the target state also receive the specified reason behavior.
+5. BookWyrm redirects to the list. The administrator sees the processed count and current saved states.
+
+| Alternative or failure | System response |
+|---|---|
+| Repeated connector ID | Process it once. All occurrences count toward the raw 500-ID limit. |
+| Empty, malformed, or oversized selection, or missing, invalid, or repeated action | Return HTTP 400 with form feedback before writing. A valid ID list can be retained when the action fails validation. |
+| A selected row no longer exists | Return HTTP 400 without changes and keep surviving selected rows checked. |
+| Missing session, permission, or acceptable CSRF token | A request reaching the login check without a session redirects to login. Permission or CSRF rejection returns HTTP 403. |
+| A state write raises an exception | Roll back any earlier writes in the same transaction. Success feedback is skipped and the error propagates. |
+
+![Black-box system sequence for bulk connector activation](sad-diagrams/bulk-ssd.svg)
+
+### Operation contract — Submit bulk connector action
+
+The system operation is an HTTP POST to the existing `settings-connectors` route, handled by `ConnectorSettings.post()`. It accepts one `action` value, repeated `connector_ids`, and a CSRF token. The login and permission checks apply to the settings view. The form accepts up to 500 raw IDs in the range 1 through 2,147,483,647, then deduplicates them. The transaction checks that each accepted ID identifies a saved row before writing.
+
+On success, each selected row has `active=True` and `deactivation_reason=None`, or `active=False` and `deactivation_reason="manual"`, according to the action. Only those two model fields are saved. BookWyrm schedules an actor, action, and count log after commit and redirects with a count of distinct selected rows. Invalid or stale input results in no writes. Failure during the transaction leaves no partial batch. See [the view](../bookwyrm/views/admin/connectors.py), [the URL configuration](../bookwyrm/urls.py), and [the model](../bookwyrm/models/connector.py) at `19d04e0eb`.
+
+### Requirements and acceptance traceability
+
+The historical [FURPS+ analysis](https://github.com/guevaraam-wq/bookwyrm/wiki/Requirements%28FURPS-%29) (wiki `d42c851`) supplies examples from the base application. The IDs below apply to UC-04. Test names link the acceptance claims to the committed [connector regression module](../bookwyrm/tests/views/admin/test_connectors.py) at `19d04e0eb`.
+
+| ID and driver | Acceptance criterion | Evidence |
+|---|---|---|
+| BC-F01 Functionality | Activate or deactivate only selected saved rows and apply the specified reason. Later connector search sees committed eligibility changes. | `test_bulk_activate`, `test_bulk_deactivate`, `test_bulk_form_and_csrf` |
+| BC-U01 Usability | Show labeled checkboxes, explicit action buttons, current state text, and feedback. Support keyboard submission with JavaScript disabled. | `test_bulk_form_and_csrf`, template source, and the historical Chrome report at `57d179c37`. Screen-reader testing is still open. |
+| BC-R01 Reliability | Reject invalid and stale selections and roll back the full batch on write failure. Preserve surviving selections on stale input. | `test_bulk_invalid_input`, `test_bulk_rolls_back_on_failure`, `test_bulk_stale_selection_keeps_remaining_checkboxes_checked` |
+| BC-P01 Performance constraint | Bound work by rejecting more than 500 raw submitted IDs before deduplication and transaction writes. | `BulkConnectorForm.clean_connector_ids()`, `test_bulk_invalid_input`. This is a size constraint. |
+| BC-S01 Supportability | Preserve existing authorized single-connector pages and POST forms. Reuse existing model transitions and schema. | Tests for activate, deactivate, priority, and creation, and `test_bulk_form_and_csrf`. Verify the remaining legacy route paths through the policy tests and source. |
+| BC-X01 Access constraint | Require authentication, the instance-settings permission, CSRF, and a mutation POST. | `test_bulk_form_and_csrf`, `test_bulk_post_requires_instance_settings_permission`, `test_single_connector_mutation_routes_require_permission_and_post`, `test_single_connector_mutation_routes_enforce_csrf` |
+
 ## 3. Logical View
 
 ## 4. Architectural View

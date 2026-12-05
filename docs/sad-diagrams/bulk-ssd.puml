@@ -1,0 +1,19 @@
+@startuml
+hide footbox
+actor "Instance Administrator" as Admin
+participant BookWyrm as System
+Admin -> System : Open connector settings (GET)
+System --> Admin : Saved connectors, current states, and batch controls
+Admin -> System : Submit one action and selected connector IDs (POST)
+alt Complete, authorized, valid selection
+  System --> Admin : Redirect to connector settings
+  Admin -> System : Follow redirect (GET)
+  System --> Admin : Updated states and processed count
+else Invalid input or stale selection
+  System --> Admin : HTTP 400 with feedback
+else Access or CSRF check rejects submission
+  System --> Admin : Login redirect or HTTP 403
+else Write fails inside the transaction
+  System --> Admin : Request fails and the batch rolls back
+end
+@enduml
