@@ -1,5 +1,4 @@
 @startuml
-left to right direction
 actor "Administrator browser" as Browser
 node "Reference deployment" {
   rectangle "Ingress\nnginx and Anubis" as Edge
