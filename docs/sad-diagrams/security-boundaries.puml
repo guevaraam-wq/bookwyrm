@@ -1,0 +1,27 @@
+@startuml
+left to right direction
+actor "Administrator browser" as Browser
+node "Reference deployment" {
+  rectangle "Ingress\nnginx and Anubis" as Edge
+  rectangle "Django web process" {
+    component "Session, permission and CSRF checks" as Gate
+    component "ConnectorSettings.post()" as Bulk
+    component "connector_manager.search()" as Search
+  }
+  database PostgreSQL as DB
+  queue "Redis task broker" as Broker
+  queue "Redis activity store" as Feed
+  component "Celery worker\nseparate task path" as Worker
+}
+cloud "Catalog providers and BookWyrm peers" as Remote
+Browser --> Edge : HTTPS in production
+Edge --> Gate : proxied request
+Gate --> Bulk : authorized POST
+Bulk --> DB : validated IDs and atomic state writes
+Search --> DB : later reads of eligible sources
+Search --> Remote : later provider requests
+Gate --> Broker : other workflows queue tasks
+Broker --> Worker : task delivery
+Worker --> DB : task data
+Gate --> Feed : activity-stream workflows
+@enduml

@@ -1,0 +1,35 @@
+@startuml
+left to right direction
+actor Reader
+actor "Instance Administrator" as Admin
+actor "Untrusted requester" as Threat
+rectangle BookWyrm {
+  usecase "Log in" as Login
+  usecase "Manage a review" as Review
+  usecase "Import reading history" as Import
+  usecase "Manage connector activation in bulk" as Bulk
+  usecase "Impersonate account" as Spoof
+  usecase "Change another reader's review" as Tamper
+  usecase "Overload import processing" as Overload
+  usecase "Submit an unauthorized connector change" as Unauthorized
+  usecase "Submit an excessive connector selection" as Excess
+  usecase "Session, permission, POST and CSRF checks" as Gate
+  usecase "Validate action and bound selection" as Bound
+}
+Reader --> Login
+Reader --> Review
+Reader --> Import
+Admin --> Bulk
+Threat --> Spoof
+Threat --> Tamper
+Threat --> Overload
+Threat --> Unauthorized
+Threat --> Excess
+Spoof ..> Login : threatens
+Tamper ..> Review : threatens
+Overload ..> Import : threatens
+Unauthorized ..> Bulk : threatens
+Excess ..> Bulk : threatens
+Gate ..> Unauthorized : mitigates
+Bound ..> Excess : mitigates
+@enduml

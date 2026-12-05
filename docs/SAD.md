@@ -171,6 +171,39 @@ The Factory Method implementation is absent from the final bulk connector baseli
 
 ## 7. Security Analysis
 
+### Misuse cases, trust boundaries, and OWASP
+
+The [A5 security analysis](https://github.com/guevaraam-wq/bookwyrm/wiki/Security-Analysis) (wiki `3baef47`) modeled account impersonation or session abuse, tampering with another reader's review, and import overload. The updated misuse diagram retains those concerns and adds unauthorized or excessive connector mutations. The originals remain available at [security-misuse-cases.puml](https://github.com/guevaraam-wq/bookwyrm/blob/f2423afb3/docs/security-misuse-cases.puml) and [security-trust-boundaries.puml](https://github.com/guevaraam-wq/bookwyrm/blob/644d3f7c3/docs/security-trust-boundaries.puml).
+
+![Existing and bulk connector misuse cases](sad-diagrams/security-misuse.svg)
+
+The reference deployment crosses from the browser through ingress into Django, and from the web process to PostgreSQL. Redis and workers support separate workflows. A later connector search crosses to providers or peers. The bulk POST itself has no provider request or task dispatch. The operation expands the behavior accepted at the existing `settings-connectors` URL by adding a state-changing POST. It protects existing assets, including the connector configuration and the availability of search sources. It creates no model, stored asset, credential, URL pattern, or external destination. The operational log adds an event containing actor ID, action, and count. See [admin view](../bookwyrm/views/admin/connectors.py), [settings](../bookwyrm/settings.py), [routes](../bookwyrm/urls.py), and [Compose](../docker-compose.yml) at `19d04e0eb`.
+
+![Reference trust boundaries and the bulk write path](sad-diagrams/security-boundaries.svg)
+
+A5 used [OWASP Top 10:2021](https://owasp.org/Top10/2021/). Its examples link account impersonation to A07 Identification and Authentication Failures, review tampering to A01 Broken Access Control, and import resource abuse to A04 Insecure Design. It also discussed a historical [server-side request forgery advisory](https://github.com/bookwyrm-social/bookwyrm/security/advisories/GHSA-5m7g-66h6-5cvq) under A10, and considered the [historical tabnabbing advisory](https://github.com/bookwyrm-social/bookwyrm/security/advisories/GHSA-xq42-mq5w-m24x) under A04 as a proposed mapping. For bulk management, permission and method enforcement address A01 and bounded batch design addresses the A04 concern. Supply-chain matches below are relevant to A06 Vulnerable and Outdated Components.
+
+### STRIDE for bulk connector management
+
+| Category | Threat and control on the feature baseline |
+|---|---|
+| Spoofing | A requester may impersonate an administrator or try to make a signed-in browser submit the action. Django session authentication and CSRF validation gate the authenticated POST. A stolen valid session remains a risk. |
+| Tampering | A request may contain unauthorized inputs or stale IDs. The form accepts exactly one action, checks positive integer IDs in range, and deduplicates them. The ORM queries only selected IDs. Ordered row locks and whole-selection validation precede writes. A write exception rolls back the batch. |
+| Repudiation | An administrator may dispute a change. `transaction.on_commit()` schedules a log with actor ID, action, and distinct count after a successful commit. It omits per-connector details and depends on deployment log retention. |
+| Information disclosure | Unprivileged readers should not inspect settings or mutation results. The view requires instance-settings permission. Bulk input and logging exclude connector credentials, and feedback reports the processed count or a selection error. |
+| Denial of service | Large submissions or overlapping writes can consume resources. The form rejects more than 500 raw IDs before deduplication and the mutation query. Stable primary-key lock order helps overlapping batches acquire locks consistently. Per-row saves and lock duration remain costs. |
+| Elevation of privilege | An ordinary signed-in user may try the bulk action or one of the five legacy handlers. The settings view and legacy handlers enforce `bookwyrm.edit_instance_settings`. The bulk GET only renders the list. The legacy handlers use `require_POST` and share Django CSRF middleware. |
+
+The bulk controls are implemented in [connectors.py](../bookwyrm/views/admin/connectors.py) at `ad6140fa5`, `03832dc99`, and `0fa40c11c`. The regression evidence for BC-R01, BC-P01, and BC-X01 is mapped in [Section 9](#9-testing).
+
+### Historical A5 login control and supply chain
+
+The coursework `main` branch introduced a failed-login throttle in [`056ab0d74`](https://github.com/guevaraam-wq/bookwyrm/commit/056ab0d74), inherited by the A7 branch. It counts failures by `REMOTE_ADDR` in Django's cache over five minutes, returns HTTP 429 after five failures, and clears the counter after successful authentication. A5 reports 15 login tests passing without a standalone transcript located in the audit. This course-specific control is absent from the bulk baseline.
+
+The historical [directory SBOM](https://github.com/guevaraam-wq/bookwyrm/blob/236aabee3/docs/sbom.json) and [development-image SBOM](https://github.com/guevaraam-wq/bookwyrm/blob/236aabee3/docs/sbom-docker.json), both committed at `236aabee3` on coursework `main`, use CycloneDX 1.7. Syft 1.56.0 generated them on November 3, 2026. They contain 17 and 4,239 component records, respectively. The preserved local, untracked `docs/vulnerability-scan.json` records a Grype 0.121.1 scan for the same historical development image digest, `sha256:c1cd07516e5bcedafad17e4d49210aacf07dd6416f924f7a8468cfbeec1dcd02`. The JSON has 185 match records with available fixes, including 20 critical and 77 high.
+
+The image is a dated snapshot. The bulk revision's [dependency pins](../pyproject.toml) describe intended dependencies, including Django 5.2.17. A refreshed inventory and scan of the built image would establish its current package state. Neither the historical match count nor the selected aiohttp advisory discussed in A5 establishes reachability through BookWyrm or this feature. See the [historical supply-chain write-up](https://github.com/guevaraam-wq/bookwyrm/wiki/Security-Analysis).
+
 ## 8. Global and Cultural Impact
 
 ## 9. Testing
