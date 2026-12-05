@@ -7,6 +7,7 @@ node "Reference deployment" {
     component "Session, permission and CSRF checks" as Gate
     component "ConnectorSettings.post()" as Bulk
     component "connector_manager.search()" as Search
+    component "Other application workflows" as Other
   }
   database PostgreSQL as DB
   queue "Redis task broker" as Broker
@@ -20,8 +21,9 @@ Gate --> Bulk : authorized POST
 Bulk --> DB : validated IDs and atomic state writes
 Search --> DB : later reads of eligible sources
 Search --> Remote : later provider requests
-Gate --> Broker : other workflows queue tasks
+Edge --> Other : other application requests
+Other --> Broker : queue tasks
 Broker --> Worker : task delivery
 Worker --> DB : task data
-Gate --> Feed : activity-stream workflows
+Other --> Feed : activity-stream workflows
 @enduml

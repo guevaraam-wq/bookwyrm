@@ -39,7 +39,7 @@ The earlier coursework branches were developed separately from the bulk feature 
 
 ## 2. Use Case View
 
-The original [fully dressed cases](https://github.com/guevaraam-wq/bookwyrm/wiki/Fully%E2%80%90Dressed-Use-Cases) (wiki `4d5c966`) cover recording a finished book, publishing a review, and importing reading history. The updated diagram preserves those cases and adds a separate administrator workflow. Its source derives from the original `docs/use-case-diagram.puml` at `cc0b0db85`. The wiki preserves the original [system sequence diagrams and operation contracts](https://github.com/guevaraam-wq/bookwyrm/wiki/SSDs-and-Operation-Contracts) at `579c09f).
+The original [fully dressed cases](https://github.com/guevaraam-wq/bookwyrm/wiki/Fully%E2%80%90Dressed-Use-Cases) (wiki `4d5c966`) cover recording a finished book, publishing a review, and importing reading history. The updated diagram preserves those cases and adds a separate administrator workflow. Its source derives from the original `docs/use-case-diagram.puml` at `cc0b0db85`. The wiki preserves the original [system sequence diagrams and operation contracts](https://github.com/guevaraam-wq/bookwyrm/wiki/SSDs-and-Operation-Contracts) at `579c09f`.
 
 ![Use cases for readers, external data services, followers, and instance administrators](sad-diagrams/use-cases.svg)
 
@@ -85,7 +85,7 @@ The historical [FURPS+ analysis](https://github.com/guevaraam-wq/bookwyrm/wiki/R
 | BC-U01 Usability | Show labeled checkboxes, explicit action buttons, current state text, and feedback. Support keyboard submission with JavaScript disabled. | `test_bulk_form_and_csrf`, template source, and the historical Chrome report at `57d179c37`. Screen-reader testing is still open. |
 | BC-R01 Reliability | Reject invalid and stale selections and roll back the full batch on write failure. Preserve surviving selections on stale input. | `test_bulk_invalid_input`, `test_bulk_rolls_back_on_failure`, `test_bulk_stale_selection_keeps_remaining_checkboxes_checked` |
 | BC-P01 Performance constraint | Bound work by rejecting more than 500 raw submitted IDs before deduplication and transaction writes. | `BulkConnectorForm.clean_connector_ids()`, `test_bulk_invalid_input`. This is a size constraint. |
-| BC-S01 Supportability | Preserve existing authorized single-connector pages and POST forms. Reuse existing model transitions and schema. | Tests for activate, deactivate, priority, and creation, and `test_bulk_form_and_csrf`. Verify the remaining legacy route paths through the policy tests and source. |
+| BC-S01 Supportability | Preserve existing authorized single-connector pages and POST forms. Reuse existing model transitions and schema. | Single-action and policy tests plus `test_bulk_form_and_csrf`. Section 9 identifies the priority assertion and update placeholder limitations. |
 | BC-X01 Access constraint | Require authentication, the instance-settings permission, CSRF, and a mutation POST. | `test_bulk_form_and_csrf`, `test_bulk_post_requires_instance_settings_permission`, `test_single_connector_mutation_routes_require_permission_and_post`, `test_single_connector_mutation_routes_enforce_csrf` |
 
 ## 3. Logical View
@@ -108,7 +108,7 @@ The [earlier interaction diagrams](https://github.com/guevaraam-wq/bookwyrm/wiki
 
 ![Internal bulk connector interaction](sad-diagrams/bulk-interaction.svg)
 
-A later call to `connector_manager.search()` uses `get_connectors()` to read active configurations in priority order. That function excludes BookWyrm sources when federation is disabled. Search loads provider classes, checks candidate search URLs, and invokes provider requests through `async_connector_search()`. The bulk request itself stops after saving state and redirecting. This activation rule is scoped to the connector search path shown below. See [connector_manager.py](../bookwyrm/connectors/connector_manager.py) and [abstract_connector.py](../bookwyrm/connectors/abstract_connector.py) at `19d04e0eb).
+A later call to `connector_manager.search()` uses `get_connectors()` to read active configurations in priority order. That function excludes BookWyrm sources when federation is disabled. Search loads provider classes, checks candidate search URLs, and invokes provider requests through `async_connector_search()`. The bulk request itself stops after saving state and redirecting. This activation rule is scoped to the connector search path shown below. See [connector_manager.py](../bookwyrm/connectors/connector_manager.py) and [abstract_connector.py](../bookwyrm/connectors/abstract_connector.py) at `19d04e0eb`.
 
 ![Later connector search reads the committed activation state](sad-diagrams/search-interaction.svg)
 
@@ -126,7 +126,7 @@ The logical architecture retains the layers from the feature diagram at `e8ef362
 | Persistence | Django's ORM applies the ordered row locks and writes within one PostgreSQL transaction. A later connector search reads the committed flags through the ORM. |
 | Infrastructure | The reference Compose setup serves Django through Gunicorn behind nginx and Anubis on the main application routes. It provides PostgreSQL, Redis for activity and the task broker, and Celery workers and scheduling. The bulk mutation runs in the web service. Later connector searches can reach remote providers. |
 
-The deployment description follows [docker-compose.yml](../docker-compose.yml), [nginx/locations](../nginx/locations), and [gunicorn.conf.py](../gunicorn.conf.py) at `19d04e0eb). Compose defines a reference topology. This document uses it to explain dependencies and request paths.
+The deployment description follows [docker-compose.yml](../docker-compose.yml), [nginx/locations](../nginx/locations), and [gunicorn.conf.py](../gunicorn.conf.py) at `19d04e0eb`. Compose defines a reference topology. This document uses it to explain dependencies and request paths.
 
 ## 5. GRASP Analysis
 
@@ -248,7 +248,7 @@ Verify and improve how bulk success and error feedback is announced to screen-re
 
 ### Assignment 7 characterization and TDD
 
-Assignment 7 is on [`assignment/a7-automated-testing` at `892bf7502`](https://github.com/guevaraam-wq/bookwyrm/tree/892bf7502). Characterization work at `088310410) documented existing import authorization and missing-job or retry boundaries, login behavior, and Redis operations such as deferring pipeline execution. This established a pre-fix baseline before changing Redis behavior. See the [characterization record](https://github.com/guevaraam-wq/bookwyrm/blob/892bf7502/docs/a7-characterization.md).
+Assignment 7 is on [`assignment/a7-automated-testing` at `892bf7502`](https://github.com/guevaraam-wq/bookwyrm/tree/892bf7502). Characterization work at `088310410` documented existing import authorization and missing-job or retry boundaries, login behavior, and Redis operations such as deferring pipeline execution. This established a pre-fix baseline before changing Redis behavior. See the [characterization record](https://github.com/guevaraam-wq/bookwyrm/blob/892bf7502/docs/a7-characterization.md).
 
 | Step | Evidence and change |
 |---|---|
@@ -290,11 +290,11 @@ Remaining verification includes a run at the pin with raw logs, concurrent-admin
 
 ## 10. Activity and State Diagrams
 
-These four diagrams were created for this SAD from revision `19d04e0eb). The original Week 12 submissions were unavailable. The [diagram manifest](sad-diagrams/README.md) lists the regenerable sources and renders.
+These four diagrams were created for this SAD from revision `19d04e0eb`. The original Week 12 submissions were unavailable. The [diagram manifest](sad-diagrams/README.md) lists the regenerable sources and renders.
 
 ### Bulk connector management activity
 
-This diagram starts at the POST and shows CSRF, session and permission checks, form validation, row selection and locking, and the success or failure response. It follows [ConnectorSettings.post()](../bookwyrm/views/admin/connectors.py) and the [middleware configuration](../bookwyrm/settings.py). Leaving the atomic block successfully schedules the registered callback to run after commit. A simulated write failure is covered by `test_bulk_rolls_back_on_failure`.
+This diagram starts at the POST and shows CSRF, session and permission checks, form validation, row selection and locking, and the success or failure response. It follows [ConnectorSettings.post()](../bookwyrm/views/admin/connectors.py) and the [middleware configuration](../bookwyrm/settings.py). The view registers the callback inside the atomic block. Django runs it after a successful commit. A simulated write failure is covered by `test_bulk_rolls_back_on_failure`.
 
 ![Bulk connector activity](sad-diagrams/bulk-activity.svg)
 
@@ -312,10 +312,44 @@ The activity covers the request through job scheduling. [Import.post()](../bookw
 
 ### ReadThrough state
 
-The states represent the persisted `is_active` flag of one [ReadThrough](../bookwyrm/models/readthrough.py). `save()` forces the flag false if either an end date or a stopped date is present. [`update_readthrough_on_shelve()`](../bookwyrm/views/reading.py) first deactivates existing active records. Starting again through that helper's reading-shelf path creates a new record. Clearing dates does not itself reactivate an existing record. These are object states, distinct from a reader's shelf categories.
+The states represent the persisted `is_active` flag of one [ReadThrough](../bookwyrm/models/readthrough.py). `save()` forces the flag false if either a finish date or a stopped date is present. [`update_readthrough_on_shelve()`](../bookwyrm/views/reading.py) first deactivates existing active records. Starting again through that helper's reading-shelf path creates a new record. Clearing dates does not itself reactivate an existing record. These are object states, distinct from a reader's shelf categories.
 
 ![ReadThrough active and inactive state](sad-diagrams/readthrough-state.svg)
 
 ## 11. Architecture Decision Records
 
+### ADR 001 — Synchronous bulk updates through existing model methods
+
+| Field | Record |
+|---|---|
+| Status | Implemented in the course feature at `19d04e0eb`. |
+| Decision date | November 22, 2026. The initial design commit [`ea6d185d1`](https://github.com/guevaraam-wq/bookwyrm/commit/ea6d185d1) records the decision. |
+| Context | Instance administrators need a single outcome for a saved selection. Existing `Connector` methods define the activation flag and reason semantics and are already used by single-row actions. |
+| Decision | Process the action synchronously on the existing settings view. Validate the selection, lock matching rows by ascending primary key in `transaction.atomic()`, require a complete match, and use the existing model methods. Cap the request at 500 raw IDs before deduplication. |
+| Alternatives and reasons | The original [design record](DESIGN.md#alternatives) considered a filtered `QuerySet.update()`. It would reduce write round trips, but would bypass model saves and applicable signals, duplicate transition rules, and need its own completeness and rollback strategy. A background job is a retrospective option for future larger batches. It would need job state, delayed feedback, and a new failure and retry policy. The documented feature scope is a synchronous manual action. |
+| Positive consequences | The two admin paths share field updates. The whole selection succeeds or rolls back together. Existing schema and provider interfaces are reused. |
+| Negative consequences and trade-offs | The transaction holds row locks through the batch and performs a save per selected row. The course design review reports 1.12 seconds and 1,509 total SQL statements for a local 500-row batch, including 500 connector updates. Production and concurrent-admin measurements were unavailable. The size cap bounds one request and does not eliminate contention. Post-commit logging records who, action, and count, without per-row history or a guaranteed durable audit record. |
+| Implementation and tests | [`ad6140fa5`](https://github.com/guevaraam-wq/bookwyrm/commit/ad6140fa5), [`0fa40c11c`](https://github.com/guevaraam-wq/bookwyrm/commit/0fa40c11c), [view](../bookwyrm/views/admin/connectors.py), [model](../bookwyrm/models/connector.py), and [regressions](../bookwyrm/tests/views/admin/test_connectors.py) for whole-selection validation, field preservation, and a simulated second-write rollback (BC-F01, BC-R01, BC-P01). The [local measurement summary](FINAL_PROJECT_WIKI_DRAFT.md#most-questionable-implementation-decision) reports the timing. |
+
+### ADR 002 — Consistent authorization and HTTP mutation policy for connector administration
+
+| Field | Record |
+|---|---|
+| Status | Implemented in the course feature at `19d04e0eb`. |
+| Decision date | November 22, 2026. [`03832dc99`](https://github.com/guevaraam-wq/bookwyrm/commit/03832dc99) records and implements the expanded policy. |
+| Context | The baseline settings view required an authorized session. Existing mutation functions had separate URL mappings and lacked the corresponding view-level login, permission, and method decorators. Global CSRF middleware addresses request authenticity and does not grant permission. |
+| Decision | Require a signed-in session and `bookwyrm.edit_instance_settings` for the settings view and the five existing mutation handlers. Make the existing handlers POST-only and keep Django CSRF checks. Let the settings route use GET for rendering and POST for bulk writes. |
+| Alternatives and reasons | Retrospective alternatives are to protect only the bulk handler or to replace all connector routes with a new endpoint. Bulk-only hardening would leave other ways to mutate the same asset outside the shared policy. A replacement endpoint would require URL and form changes without a demonstrated need. The historical record documents the chosen policy and does not record these as contemporaneous proposals. |
+| Positive consequences | One permission protects the connector settings and mutations. Existing authorized form field names and URLs remain compatible. Method, session, permission, and CSRF behavior can be checked through the real routes. |
+| Negative consequences and trade-offs | Legacy callers using GET, missing authorization, or missing a required CSRF token now fail. Authorization does not capture detailed operator intent. The feature log is an operational summary and cannot reconstruct every connector change. |
+| Implementation and tests | [Phase 2 security decision](DESIGN.md#phase-2-security-decisions), [view](../bookwyrm/views/admin/connectors.py), and [route tests](../bookwyrm/tests/views/admin/test_connectors.py). `test_bulk_post_requires_instance_settings_permission`, `test_single_connector_mutation_routes_require_permission_and_post`, and `test_single_connector_mutation_routes_enforce_csrf` support BC-X01. |
+
 ## 12. Conclusion
+
+This project showed why a small change in a large codebase starts with tracing existing behavior. The connector checkbox is only the visible part. Its effect runs through URL routing, authorization, form validation, the model's state rules, and a later search query. Keeping the controller, model, and search responsibilities separate made it possible to add bulk management without changing the schema or provider adapters. The assignment's Factory Method example helped distinguish a construction problem from this feature's transaction and access-control problem.
+
+The security review found that protecting the new action alone would leave existing mutation routes under a different policy. Route-level tests made it possible to check login, permission, method, and CSRF behavior. The rollback test gave a concrete check for partial writes. A7 taught a different lesson: a test can assert the expected Redis command while encoding the same off-by-one mistake as production. Checking retained state exposed the actual defect.
+
+AI helped locate references, compare branches, draft the models, and check evidence. The [A7 AI Use Log](https://github.com/guevaraam-wq/bookwyrm/blob/892bf7502/docs/a7-ai-use-log.md) records two runs that interfered by sharing a test database, an unsupported pytest option, and an early claim that missed helper files in the coverage XML. The interrupted runs were discarded, successful verification used a sequential run or isolated worker databases, and the coverage counts were rechecked against the raw XML. The [Part 2 AI Use Log](SAD-AI-USE-LOG.md) documents source checks, diagram corrections, and the distinction between historical output and current implementation. Those checks matter because a plausible description can still place a change on the wrong branch or overstate a test.
+
+Another iteration should first verify the feature on the pinned Django version with saved logs, check the response under overlapping administrator submissions, and test the feedback with a screen reader. Those gaps limit claims about the submitted design. The work demonstrates manual bulk changes and documented regression scenarios. Automated connector recovery, production performance, translated feature coverage, and measured accessibility conformance are outside the evidence available here.
