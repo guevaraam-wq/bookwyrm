@@ -130,7 +130,44 @@ The deployment description follows [docker-compose.yml](../docker-compose.yml), 
 
 ## 5. GRASP Analysis
 
+GRASP describes how responsibilities are assigned. The earlier [A3 analysis](https://github.com/guevaraam-wq/bookwyrm/wiki/Logical-Architecture#grasp-findings) (wiki `b2e4227`) identified `Shelf.deletable` as Information Expert and `Importer.create_item()` as Creator. The shelf knows whether it is editable and has entries. The importer already has the job and row data needed to construct an import item. A3 also identified a cohesion concern in `ReadingStatus.post()`, which handles shelf changes, reading records, and optional posting. See [shelf.py](../bookwyrm/models/shelf.py), [importer.py](../bookwyrm/importers/importer.py), and [reading.py](../bookwyrm/views/reading.py).
+
+| Principle | Application in the bulk feature |
+|---|---|
+| Controller | `ConnectorSettings.post()` receives the operation, calls validation, manages the transaction, and returns feedback. The templates collect the selection and display its outcome. |
+| Information Expert | `Connector` owns the activation flag and deactivation reason. Both admin paths reuse its transition methods so the field updates remain consistent. |
+| High Cohesion | `BulkConnectorForm` handles input rules, the view coordinates the request, and the model saves the state change. Search has its own eligibility and provider responsibilities. |
+| Low Coupling | The feature uses the existing named route, model methods, and active-row query. The view knows the model and the ORM and does not need to know provider request details. |
+
+The view still owns transaction and selection-query policy. A second client that needs the same batch behavior would need a shared operation or would risk duplicating that policy. The current design has one caller and a small action set. Reusing model saves preserves transition semantics at the cost of a write per selected row. Locks are held through the transaction. The 500-ID bound limits batch size. The course record reports a local timing, with no concurrent-admin or production measurements. See [the implementation](../bookwyrm/views/admin/connectors.py) and [the design discussion](DESIGN.md#architecture-decision-record) at `19d04e0eb`.
+
+Two earlier refactors belong to other revisions. Assignment 8 delegated the import allowance calculation to `Importer.get_import_limit()` on coursework `main` ([commit `0c6f586c7`](https://github.com/guevaraam-wq/bookwyrm/commit/0c6f586c7)). A7 put Redis trimming in `RedisStore._trim_store()` on `assignment/a7-automated-testing` ([commit `ef8ce9a3e`](https://github.com/guevaraam-wq/bookwyrm/commit/ef8ce9a3e)). The bulk feature applies its own responsibilities to connector administration.
+
 ## 6. Design Patterns
+
+### Patterns identified in BookWyrm
+
+The [Assignment 8 analysis](https://github.com/guevaraam-wq/bookwyrm/wiki/%23-Design-Patterns-%E2%80%94-Assignment-8) (wiki `0c87a7d`) identifies three patterns in existing application code. The [diagram manifest](sad-diagrams/README.md) links the historical class sketches at `fee2f5e5a`.
+
+| Pattern | Code example and role |
+|---|---|
+| Template Method | `Importer.create_job()` defines the CSV import workflow, including reading rows, creating a job, applying limits, and creating items. Service subclasses provide source details through values such as column mappings used by the workflow. See [importer.py](../bookwyrm/importers/importer.py) and [goodreads_import.py](../bookwyrm/importers/goodreads_import.py). |
+| Observer | Django sends `post_save` for a saved `Favorite`. The registered `notify_on_fav()` receiver calls the notification model with the user and status context. See [notification.py](../bookwyrm/models/notification.py). |
+| Adapter | Provider code translates provider-specific responses into the shared `SearchResult` representation. The Open Library `Connector.parse_search_data()` produces these results behind the connectors' common interface. Bulk administration changes provider eligibility while preserving this interface. See [openlibrary.py](../bookwyrm/connectors/openlibrary.py) and [abstract_connector.py](../bookwyrm/connectors/abstract_connector.py). |
+
+### Assignment 8 Factory Method
+
+Factory Method was implemented on coursework `main` in [commit `5880833d3`](https://github.com/guevaraam-wq/bookwyrm/commit/5880833d3) and is inherited by the A7 branch. The commit added [importer_factory.py](https://github.com/guevaraam-wq/bookwyrm/blob/5880833d3/bookwyrm/importers/importer_factory.py), integrated it into the import view, and added [factory tests](https://github.com/guevaraam-wq/bookwyrm/blob/5880833d3/bookwyrm/tests/importers/test_importer_factory.py).
+
+`ImporterCreator` declares `create_importer()`. Seven concrete creators provide the corresponding product. `ServiceImporterCreator` selects a creator for BookWyrm, Calibre, Goodreads, LibraryThing, OpenLibrary, OpenReads, or Storygraph, with Goodreads as the fallback for missing or unknown input. The factory tests cover all seven mappings and both fallback cases.
+
+| Construction option | Trade-off |
+|---|---|
+| Direct selection in the view | A reader can trace the conditions and constructors in one place. Each new source adds branching to the request handler. |
+| One registry of importer classes or callables | Centralizes source selection with fewer classes. Source-specific setup would live in a callable or in the registry's construction logic. |
+| Factory Method used in A8 | Gives each source a construction method and keeps concrete constructor choices out of the view. The current creators are small, so the additional classes and registry add navigation and maintenance work. |
+
+The Factory Method implementation is absent from the final bulk connector baseline `19d04e0eb`. The [import view on that revision](../bookwyrm/views/imports/import_data.py) selects importers directly. The separate [connector manager](../bookwyrm/connectors/connector_manager.py) dynamically loads provider connectors from saved configurations during search. Bulk administration uses existing model transition methods.
 
 ## 7. Security Analysis
 
