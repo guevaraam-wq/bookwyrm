@@ -1,0 +1,13 @@
+@startuml
+state "Active\nactive = True" as Active
+state "Inactive\nactive = False" as Inactive
+[*] --> Active : new row uses field default
+Active --> Inactive : deactivate(reason="manual") / set reason
+Inactive --> Active : activate() / clear reason
+Active --> Active : activate() / clear reason
+Inactive --> Inactive : deactivate(reason="manual") / set reason
+note right of Inactive
+  The model also accepts other reasons.
+  These arrows show the bulk admin workflow.
+end note
+@enduml

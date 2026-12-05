@@ -246,7 +246,75 @@ Verify and improve how bulk success and error feedback is announced to screen-re
 
 ## 9. Testing
 
+### Assignment 7 characterization and TDD
+
+Assignment 7 is on [`assignment/a7-automated-testing` at `892bf7502`](https://github.com/guevaraam-wq/bookwyrm/tree/892bf7502). Characterization work at `088310410) documented existing import authorization and missing-job or retry boundaries, login behavior, and Redis operations such as deferring pipeline execution. This established a pre-fix baseline before changing Redis behavior. See the [characterization record](https://github.com/guevaraam-wq/bookwyrm/blob/892bf7502/docs/a7-characterization.md).
+
+| Step | Evidence and change |
+|---|---|
+| [Red `0e41c9d42`](https://github.com/guevaraam-wq/bookwyrm/commit/0e41c9d42) | The Redis removal range used an inclusive end rank of `-N`, so trimming also removed the Nth item counted from the high-score end and kept at most N−1 items. Stateful fakeredis cases exposed it across single, bulk, and population paths. The saved focused output records 13 failures and 9 passes with production code unchanged. |
+| [Green `06c199bc2`](https://github.com/guevaraam-wq/bookwyrm/commit/06c199bc2) | Changed the removal endpoint to `-N-1` in all three paths. The focused run reports 22 passes. The complete run reports 1,395 passes and one expected failure. |
+| [Refactor `ef8ce9a3e`](https://github.com/guevaraam-wq/bookwyrm/commit/ef8ce9a3e) | Centralized trimming in `RedisStore._trim_store()` without changing the tests from Green. The saved final suite records **1,395 passes and one expected failure**. |
+
+The [verified baseline XML](https://github.com/guevaraam-wq/bookwyrm/blob/088310410/docs/a7-baseline-verified.xml) reports **87.45%** statement coverage (12,921 of 14,776), and the [final XML](https://github.com/guevaraam-wq/bookwyrm/blob/ef8ce9a3e/docs/a7-final-coverage.xml) reports **87.55%** (12,938 of 14,778). The increase is **0.10 percentage points**. The [baseline log](https://github.com/guevaraam-wq/bookwyrm/blob/088310410/docs/a7-baseline-sequential-tests.txt) reports 1,377 passes and one expected failure. The [final log](https://github.com/guevaraam-wq/bookwyrm/blob/ef8ce9a3e/docs/a7-refactor-full-tests.txt) reports 41 warnings. The [coverage notes](https://github.com/guevaraam-wq/bookwyrm/blob/892bf7502/docs/a7-coverage-notes.md) document the 20 included test helpers or package files, the absence of branch coverage, and the sequential baseline versus three-worker final run. The earlier 87.34% snapshot is separate from this comparison.
+
+The Red run exposed a problem that the earlier command mock missed because it encoded the same rank mistake. Checking actual retained elements made the expected behavior visible. The emulator fixed the scope of the regression, while live Redis behavior remains a separate concern. The A7 fix and coverage values apply to the assignment branch. The final bulk feature branch still uses the older trim endpoint.
+
+### Bulk connector regression and acceptance evidence
+
+The [connector test module](../bookwyrm/tests/views/admin/test_connectors.py) at `19d04e0eb` defines 16 methods, including legacy coverage and one placeholder. The identifiers below refer to [Section 2](#2-use-case-view). RequestFactory tests isolate view behavior. Django test-client cases use the real routes, with explicit enforcement for CSRF cases.
+
+| Method | Acceptance evidence |
+|---|---|
+| `test_connector_get` | BC-U01 · Settings renders as valid HTML and returns 200. |
+| `test_deactivate_connector` | BC-S01 · Existing single deactivate path persists inactive state. |
+| `test_activate_connector` | BC-S01 · Existing single activate path persists active state. |
+| `test_set_connector_priority` | BC-S01 · Exercises the priority handler. Its `assertTrue` checks truthiness, so it cannot establish equality to 99. |
+| `test_update_connector` | BC-S01 · Empty placeholder with no behavioral assertion. |
+| `test_create_connector` | BC-S01 · Existing single creation path creates a Finna connector. |
+| `test_create_libris_connector` | BC-S01 · Existing single creation path creates a Libris connector. |
+| `test_bulk_activate` | BC-F01 · Both connector types activate, reasons clear, repeated IDs are accepted, and unrelated fields are preserved. |
+| `test_bulk_deactivate` | BC-F01 · Selected rows receive the manual reason, while the control row and priority are preserved. |
+| `test_bulk_invalid_input` | BC-R01, BC-P01 · Malformed, repeated, stale, empty, or oversized submissions return 400 with no writes. |
+| `test_bulk_rolls_back_on_failure` | BC-R01 · A simulated second write failure rolls back the first write. |
+| `test_bulk_form_and_csrf` | BC-F01, BC-U01, BC-S01, BC-X01 · Real URL, rendered controls and status, read-only GET, missing token rejection, both action redirects, and updated search eligibility. |
+| `test_bulk_stale_selection_keeps_remaining_checkboxes_checked` | BC-R01, BC-U01 · A stale batch returns 400, preserves existing states, and retains a surviving update-section choice in a fixture. |
+| `test_bulk_post_requires_instance_settings_permission` | BC-X01 · Anonymous redirect and forbidden response for a signed-in user without permission. |
+| `test_single_connector_mutation_routes_require_permission_and_post` | BC-S01, BC-X01 · All five legacy routes reject unauthorized access and authenticated GET mutations. |
+| `test_single_connector_mutation_routes_enforce_csrf` | BC-S01, BC-X01 · Missing CSRF is rejected across five routes. An authorized, token-bearing deactivate request succeeds. |
+
+The [Phase 3 validation record](FINAL_PROJECT_WIKI_DRAFT.md#validation-results) at `57d179c37` reports **16 focused passes** and **1,439 suite passes, one expected failure, and 39 warnings**. The audit located the summary and committed test code. A raw feature run transcript was not located. The run used Django **5.2.16**, while [pyproject.toml](../pyproject.toml) pins **5.2.17**. The recorded dry run resolved that pin without executing tests on it. The browser evidence in Section 8 is also historical. No suite was rerun while preparing this SAD.
+
+Remaining verification includes a run at the pin with raw logs, concurrent-admin lock behavior, production latency, direct assertions on emitted log content, the empty legacy update test and weak priority assertion, localized layouts, manual screen-reader feedback, and throttled-network behavior. The rollback test verifies failure recovery in its fixture. It cannot establish production contention behavior.
+
+
 ## 10. Activity and State Diagrams
+
+These four diagrams were created for this SAD from revision `19d04e0eb). The original Week 12 submissions were unavailable. The [diagram manifest](sad-diagrams/README.md) lists the regenerable sources and renders.
+
+### Bulk connector management activity
+
+This diagram starts at the POST and shows CSRF, session and permission checks, form validation, row selection and locking, and the success or failure response. It follows [ConnectorSettings.post()](../bookwyrm/views/admin/connectors.py) and the [middleware configuration](../bookwyrm/settings.py). Leaving the atomic block successfully schedules the registered callback to run after commit. A simulated write failure is covered by `test_bulk_rolls_back_on_failure`.
+
+![Bulk connector activity](sad-diagrams/bulk-activity.svg)
+
+### Connector activation state
+
+The states correspond to the Boolean `active` field in [Connector](../bookwyrm/models/connector.py). Both bulk actions can be applied to a row already in its requested state. They still set or clear `deactivation_reason`. The diagram covers manual admin transitions. Other callers can supply another deactivation reason.
+
+![Connector activation state](sad-diagrams/connector-state.svg)
+
+### Reading-history import activity
+
+The activity covers the request through job scheduling. [Import.post()](../bookwyrm/views/imports/import_data.py) chooses the importer directly, validates the form and options, invokes [Importer.create_job()](../bookwyrm/importers/importer.py), and handles the listed input exceptions. The importer can complete a job early when its enforced allowance is exhausted. The view still calls [ImportJob.start_job()](../bookwyrm/models/import_job.py), which queues the task and stores its ID before redirecting. The worker's per-item matching is outside this diagram.
+
+![CSV import request activity](sad-diagrams/reading-import-activity.svg)
+
+### ReadThrough state
+
+The states represent the persisted `is_active` flag of one [ReadThrough](../bookwyrm/models/readthrough.py). `save()` forces the flag false if either an end date or a stopped date is present. [`update_readthrough_on_shelve()`](../bookwyrm/views/reading.py) first deactivates existing active records. Starting again through that helper's reading-shelf path creates a new record. Clearing dates does not itself reactivate an existing record. These are object states, distinct from a reader's shelf categories.
+
+![ReadThrough active and inactive state](sad-diagrams/readthrough-state.svg)
 
 ## 11. Architecture Decision Records
 

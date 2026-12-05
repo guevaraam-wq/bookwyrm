@@ -1,0 +1,43 @@
+@startuml
+start
+:Receive bulk POST at settings-connectors;
+if (CSRF accepted?) then (yes)
+else (no)
+  :Return HTTP 403;
+  stop
+endif
+if (Signed-in session?) then (yes)
+else (no)
+  :Redirect to login;
+  stop
+endif
+if (Has instance-settings permission?) then (yes)
+else (no)
+  :Return HTTP 403;
+  stop
+endif
+:Validate one action and at most 500 raw IDs;
+if (Form valid?) then (yes)
+  :Use deduplicated IDs;
+else (no)
+  :Render HTTP 400 with form feedback;
+  stop
+endif
+:Enter atomic block and lock matching rows in PK order;
+if (Every selected row found?) then (yes)
+else (no)
+  :Exit atomic block without writes;
+  :Render HTTP 400 and retain surviving selections;
+  stop
+endif
+:Call activate() or deactivate(reason="manual") for each row;
+if (Write exception?) then (yes)
+  :Roll back batch and propagate the exception;
+  stop
+else (no)
+  :Register post-commit logging callback;
+  :Exit atomic block successfully;
+  :Add success count and redirect to settings;
+  stop
+endif
+@enduml

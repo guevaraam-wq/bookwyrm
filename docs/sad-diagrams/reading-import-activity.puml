@@ -1,0 +1,31 @@
+@startuml
+start
+:Submit reading-history file and source;
+if (Signed in?) then (yes)
+else (no)
+  :Redirect to login;
+  stop
+endif
+if (Imports enabled?) then (yes)
+else (no)
+  :Raise PermissionDenied;
+  stop
+endif
+:Validate ImportForm;
+if (Form valid?) then (yes)
+else (no)
+  :Return HTTP 400;
+  stop
+endif
+:Select service importer directly in Import.post();
+:Decode file and call Importer.create_job();
+if (Caught decoding, value, or key error?) then (yes)
+  :Render import page through get(invalid=True);
+  stop
+else (no)
+  :Use returned ImportJob;
+endif
+:Call start_job() to queue start_import_task and store task ID;
+:Redirect to import job detail page;
+stop
+@enduml

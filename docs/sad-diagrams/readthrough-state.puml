@@ -1,0 +1,14 @@
+@startuml
+state "Active\nis_active = True" as Active
+state "Inactive\nis_active = False" as Inactive
+[*] --> Active : create without an end date\nusing the active default
+[*] --> Inactive : create and save with a\nfinish_date or stopped_date
+Active --> Inactive : save with finish_date or stopped_date
+Active --> Inactive : update_readthrough_on_shelve()\ndeactivates existing active records
+Inactive --> Inactive : save with finish_date or stopped_date
+note right of Inactive
+  Clearing an end date does not set the flag true.
+  Starting again through the reading shelf
+  creates a separate ReadThrough.
+end note
+@enduml

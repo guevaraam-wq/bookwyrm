@@ -12,6 +12,12 @@ The current diagrams model the feature baseline at `19d04e0eb`. Sources and thei
 | 3 · Later connector search | [search-interaction.puml](search-interaction.puml) | [SVG](search-interaction.svg) | Based on `connector_manager.search()` and `get_connectors()`. |
 | 4 · Logical architecture | [Mermaid block in docs/logical-architecture.md](../logical-architecture.md) | [SVG](logical-architecture.svg) | Extends the [feature logical architecture](https://github.com/guevaraam-wq/bookwyrm/blob/e8ef36216/docs/logical-architecture.md). |
 | 6 · Historical GoF class sketches | [Template Method](https://github.com/guevaraam-wq/bookwyrm/blob/fee2f5e5a/docs/a8-template-method.md), [Observer](https://github.com/guevaraam-wq/bookwyrm/blob/fee2f5e5a/docs/a8-observer.md), [Adapter](https://github.com/guevaraam-wq/bookwyrm/blob/fee2f5e5a/docs/a8-adapter.md), [Factory Method](https://github.com/guevaraam-wq/bookwyrm/blob/fee2f5e5a/docs/a8-factory-method.md) | Render in GitHub or with Mermaid | Historical coursework `main` sources. The Factory Method sketch shows a subset of the implemented creator classes. |
+| 7 · Misuse cases | [security-misuse.puml](security-misuse.puml) | [SVG](security-misuse.svg) | Extends the A5 source at `f2423afb3` with bulk connector threats and controls. |
+| 7 · Trust boundaries | [security-boundaries.puml](security-boundaries.puml) | [SVG](security-boundaries.svg) | Extends the A5 source at `644d3f7c3` using Compose, ingress, Django, and connector search. |
+| 10 · Bulk activity | [bulk-activity.puml](bulk-activity.puml) | [SVG](bulk-activity.svg) | SAD addition based on the settings route, view, middleware, and transaction. |
+| 10 · Connector state | [connector-state.puml](connector-state.puml) | [SVG](connector-state.svg) | SAD addition based on the Connector model and manual bulk actions. |
+| 10 · Reading import activity | [reading-import-activity.puml](reading-import-activity.puml) | [SVG](reading-import-activity.svg) | SAD addition based on the CSV import view, importer, and job scheduling. |
+| 10 · ReadThrough state | [readthrough-state.puml](readthrough-state.puml) | [SVG](readthrough-state.svg) | SAD addition based on model save behavior and shelf updates. |
 
 ## Regenerate from the repository root
 
